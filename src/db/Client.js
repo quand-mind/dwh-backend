@@ -1,5 +1,6 @@
 import sql from 'mssql'
 import moment from 'moment';
+import { getSysDbName } from '../config/sysDb.js';
 
 let clientsData = []
 let allClients = []
@@ -326,11 +327,27 @@ const getSystemData = async (table) => {
   }
 
 }
+const buildReceiptStatusFilter = (sysDb, tableAlias, iestadoRecibo) => {
+  if (!iestadoRecibo) return ''
+  const recTable = `${sysDb}..adrecibos`
+  const recJoin = `rec.cnpoliza = ${tableAlias}.cnpoliza AND rec.fanopol = ${tableAlias}.fanopol AND rec.fmespol = ${tableAlias}.fmespol`
+
+  if (iestadoRecibo === 'C') {
+    return `(EXISTS (SELECT 1 FROM ${recTable} rec WHERE ${recJoin}) AND NOT EXISTS (SELECT 1 FROM ${recTable} rec WHERE ${recJoin} AND (rec.iestadorec <> 'C' OR rec.iestadorec IS NULL)))`
+  } else if (iestadoRecibo === 'P') {
+    return `(EXISTS (SELECT 1 FROM ${recTable} rec WHERE ${recJoin} AND rec.iestadorec = 'P') AND NOT EXISTS (SELECT 1 FROM ${recTable} rec WHERE ${recJoin} AND rec.iestadorec = 'A'))`
+  } else if (iestadoRecibo === 'A') {
+    return `EXISTS (SELECT 1 FROM ${recTable} rec WHERE ${recJoin} AND rec.iestadorec = 'A')`
+  }
+  return ''
+}
+
 const getProductsByUser = async (cgestor, page, string, body) => {
   try {
+    const sysDb = getSysDbName()
     await sql.connect(sqlConfig)
 
-    const resultClient = await sql.query(`SELECT cgestor from ${process.env.SYS_DB_NAME}..magestor WHERE cgestor = '${cgestor}'`)
+    const resultClient = await sql.query(`SELECT cgestor from ${sysDb}..magestor WHERE cgestor = '${cgestor}'`)
 
     if (resultClient.recordset.length > 0) {
       if (body.cgestor) {
@@ -341,15 +358,19 @@ const getProductsByUser = async (cgestor, page, string, body) => {
       const offsetRows = (page * 10) - 10
       const queryRowsA = queryRows(offsetRows, 'cnpoliza')
 
-      let initialQuery = `SELECT cnpoliza, casegurado, (select trim(xcliente) from ${process.env.SYS_DB_NAME}..maclient where cci_rif = adpoliza.casegurado) xasegurado, cgestor, (select xgestor from ${process.env.SYS_DB_NAME}..magestor where cgestor = adpoliza.cgestor) xgestor, fdesde, fhasta, (select CONVERT(varchar(20), sum(mprimabrutaext)) from ${process.env.SYS_DB_NAME}..adrecibos where cpoliza = adpoliza.cpoliza and fanopol = adpoliza.fanopol and fmespol = adpoliza.fmespol) as mprimaext, (
+      let initialQuery = `SELECT cnpoliza, casegurado, (select trim(xcliente) from ${sysDb}..maclient where cci_rif = adpoliza.casegurado) xasegurado, cgestor, (select xgestor from ${sysDb}..magestor where cgestor = adpoliza.cgestor) xgestor, fdesde, fhasta, (select CONVERT(varchar(20), sum(mprimabrutaext)) from ${sysDb}..adrecibos where cpoliza = adpoliza.cpoliza and fanopol = adpoliza.fanopol and fmespol = adpoliza.fmespol) as mprimaext, (
       CASE WHEN 
-        (SELECT COUNT(*) FROM ${process.env.SYS_DB_NAME}..adrecibos where cpoliza = adpoliza.cpoliza and fanopol = adpoliza.fanopol and fmespol = adpoliza.fmespol and iestadorec = 'C') = (SELECT COUNT(*) FROM ${process.env.SYS_DB_NAME}..adrecibos where cpoliza = adpoliza.cpoliza and fanopol = adpoliza.fanopol and fmespol = adpoliza.fmespol) THEN 'Cobrada'
+        (SELECT COUNT(*) FROM ${sysDb}..adrecibos where cpoliza = adpoliza.cpoliza and fanopol = adpoliza.fanopol and fmespol = adpoliza.fmespol and iestadorec = 'C') = (SELECT COUNT(*) FROM ${sysDb}..adrecibos where cpoliza = adpoliza.cpoliza and fanopol = adpoliza.fanopol and fmespol = adpoliza.fmespol) THEN 'Cobrada'
       WHEN 
-        (SELECT COUNT(*) FROM ${process.env.SYS_DB_NAME}..adrecibos where cpoliza = adpoliza.cpoliza and fanopol = adpoliza.fanopol and fmespol = adpoliza.fmespol and iestadorec = 'A') = (SELECT COUNT(*) FROM ${process.env.SYS_DB_NAME}..adrecibos where cpoliza = adpoliza.cpoliza and fanopol = adpoliza.fanopol and fmespol = adpoliza.fmespol) THEN 'Anulada'
-      ELSE 'Pendiente' END) as estado_pag, fanopol, fmespol FROM ${process.env.SYS_DB_NAME}..adpoliza`
-      let initialQuery2 = `SELECT count(*) as total FROM ${process.env.SYS_DB_NAME}..adpoliza`
+        (SELECT COUNT(*) FROM ${sysDb}..adrecibos where cpoliza = adpoliza.cpoliza and fanopol = adpoliza.fanopol and fmespol = adpoliza.fmespol and iestadorec = 'A') = (SELECT COUNT(*) FROM ${sysDb}..adrecibos where cpoliza = adpoliza.cpoliza and fanopol = adpoliza.fanopol and fmespol = adpoliza.fmespol) THEN 'Anulada'
+      ELSE 'Pendiente' END) as estado_pag, fanopol, fmespol FROM ${sysDb}..adpoliza`
+      let initialQuery2 = `SELECT count(*) as total FROM ${sysDb}..adpoliza`
       const main = body.main
       delete body.main
+      const iestadoRecibo = body.iestadorec
+        ? String(body.iestadorec).replace(/^['"]|['"]$/g, '').trim().toUpperCase()
+        : null
+      delete body.iestadorec
       if (main) {
         delete body.cgestor
         if (body.centidad == 'C') {
@@ -362,6 +383,13 @@ const getProductsByUser = async (cgestor, page, string, body) => {
       delete body.centidad
       let finalQuery = setQuery(string, body, initialQuery)
       let finalQuery2 = setQuery(string, body, initialQuery2)
+
+      const receiptFilter = buildReceiptStatusFilter(sysDb, 'adpoliza', iestadoRecibo)
+      if (receiptFilter) {
+        const connector = (Object.keys(body).length > 0 || string != '------') ? ' AND ' : ' WHERE '
+        finalQuery += `${connector}${receiptFilter}`
+        finalQuery2 += `${connector}${receiptFilter}`
+      }
       // make sure that any items are correctly URL encoded in the connection string    
 
       const result = await sql.query(`${finalQuery} ${queryRowsA}`)
@@ -576,14 +604,15 @@ const getProductDetail = async (id, fano, fmes) => {
   try {
     // make sure that any items are correctly URL encoded in the connection string
     await sql.connect(sqlConfig)
-    // const query = `SELECT a.*, b.xcliente as xasegurado, trim(b.cid) as cidasegurado, c.xcliente as xtenedor, trim(b.cid) as cidtenedor, (g.cgestor) as cgestor_m, (g.xnombre) as xgestor_m, d.xcanalalt, e.xplan FROM adpoliza a left join ${process.env.SYS_DB_NAME}..maclient b on a.casegurado = b.cci_rif left join ${process.env.SYS_DB_NAME}..maclient c on a.ctenedor = c.cci_rif left join ${process.env.SYS_DB_NAME}..macanalalt d on a.ccanalalt = d.ccanalalt left join maplanes e on a.cplan = e.cplan and a.cramo = e.cramo left join producto_gestor f on f.cproducto = trim(a.cnpoliza) left join magestor g on f.cgestor = g.cgestor WHERE a.cnpoliza = '${id}' and a.fanopol = ${fano} and fmespol = ${fmes}`;
-    const query = `SELECT a.*, b.xcliente as xasegurado, trim(b.cid) as cidasegurado, c.xcliente as xtenedor, trim(c.cid) as cidtenedor, (g.cgestor) as cgestor_m, (g.xgestor) as xgestor_m, d.xcanalalt, coalesce(ep.xplan, e.xplan) as xplan FROM ${process.env.SYS_DB_NAME}..adpoliza a left join ${process.env.SYS_DB_NAME}..maclient b on a.casegurado = b.cci_rif left join ${process.env.SYS_DB_NAME}..maclient c on a.ctenedor = c.cci_rif left join ${process.env.SYS_DB_NAME}..macanalalt d on a.ccanalalt = d.ccanalalt left join ${process.env.SYS_DB_NAME}..maplanes e on a.cplan = e.cplan and a.cramo = e.cramo left join ${process.env.SYS_DB_NAME}..maplanes_per ep on a.cplan = ep.cplan and a.cramo = ep.cramo left join ${process.env.SYS_DB_NAME}..magestor g on a.cgestor = g.cgestor WHERE a.cnpoliza = '${id}' and a.fanopol = ${fano} and a.fmespol = ${fmes}`;
+    const sysDb = getSysDbName()
+    // const query = `SELECT a.*, b.xcliente as xasegurado, trim(b.cid) as cidasegurado, c.xcliente as xtenedor, trim(b.cid) as cidtenedor, (g.cgestor) as cgestor_m, (g.xnombre) as xgestor_m, d.xcanalalt, e.xplan FROM adpoliza a left join ${sysDb}..maclient b on a.casegurado = b.cci_rif left join ${sysDb}..maclient c on a.ctenedor = c.cci_rif left join ${sysDb}..macanalalt d on a.ccanalalt = d.ccanalalt left join maplanes e on a.cplan = e.cplan and a.cramo = e.cramo left join producto_gestor f on f.cproducto = trim(a.cnpoliza) left join magestor g on f.cgestor = g.cgestor WHERE a.cnpoliza = '${id}' and a.fanopol = ${fano} and fmespol = ${fmes}`;
+    const query = `SELECT a.*, b.xcliente as xasegurado, trim(b.cid) as cidasegurado, c.xcliente as xtenedor, trim(c.cid) as cidtenedor, (g.cgestor) as cgestor_m, (g.xgestor) as xgestor_m, d.xcanalalt, coalesce(ep.xplan, e.xplan) as xplan FROM ${sysDb}..adpoliza a left join ${sysDb}..maclient b on a.casegurado = b.cci_rif left join ${sysDb}..maclient c on a.ctenedor = c.cci_rif left join ${sysDb}..macanalalt d on a.ccanalalt = d.ccanalalt left join ${sysDb}..maplanes e on a.cplan = e.cplan and a.cramo = e.cramo left join ${sysDb}..maplanes_per ep on a.cplan = ep.cplan and a.cramo = ep.cramo left join ${sysDb}..magestor g on a.cgestor = g.cgestor WHERE a.cnpoliza = '${id}' and a.fanopol = ${fano} and a.fmespol = ${fmes}`;
     console.log(query)
     const result = await sql.query(query)
     if (result.recordset.length > 0) {
       const product = result.recordset[0]
 
-      const query2 = `SELECT * FROM ${process.env.SYS_DB_NAME}..adrecibos WHERE cnpoliza = '${product.cnpoliza}' and fanopol = ${product.fanopol} and fmespol =${product.fmespol}`;
+      const query2 = `SELECT * FROM ${sysDb}..adrecibos WHERE cnpoliza = '${product.cnpoliza}' and fanopol = ${product.fanopol} and fmespol =${product.fmespol}`;
       const result2 = await sql.query(query2)
       product.receipts = result2.recordset
 
@@ -599,6 +628,15 @@ const getProductDetail = async (id, fano, fmes) => {
 
 const exportGestorProductsData = async (cgestor, filters) => {
   try {
+    const sysDb = getSysDbName()
+    const iestadoRecibo = filters?.iestadorec
+      ? String(filters.iestadorec).replace(/^['"]|['"]$/g, '').trim().toUpperCase()
+      : null
+    if (filters) {
+      delete filters.iestadorec
+    }
+    const receiptFilter = buildReceiptStatusFilter(sysDb, 'a', iestadoRecibo)
+    const receiptFilterClause = receiptFilter ? ` AND ${receiptFilter}` : ''
     // make sure that any items are correctly URL encoded in the connection string
     await sql.connect(sqlConfig)
     let query = `SELECT 
@@ -608,12 +646,12 @@ const exportGestorProductsData = async (cgestor, filters) => {
     convert(varchar(100),FORMAT(convert(date,a.fhasta),'dd/MM/yyyy')) as 'Fecha Fin',
     trim(b.xcliente) as 'Asegurado',
     trim(b.cid) as 'Doc_Asegurado',
-    trim((select TOP 1 xtelefono from ${process.env.SYS_DB_NAME}..maclient_tel where cci_rif = b.cci_rif)) as 'Telefono_Asegurado',
-    trim((select TOP 1 xcorreo from ${process.env.SYS_DB_NAME}..maclient_correo where cci_rif = b.cci_rif)) as 'Correo_Asegurado',
+    trim((select TOP 1 xtelefono from ${sysDb}..maclient_tel where cci_rif = b.cci_rif)) as 'Telefono_Asegurado',
+    trim((select TOP 1 xcorreo from ${sysDb}..maclient_correo where cci_rif = b.cci_rif)) as 'Correo_Asegurado',
     trim(c.xcliente) as 'Tomador',
     trim(c.cid) as 'Doc_Tomador',
-    trim((select TOP 1 xtelefono from ${process.env.SYS_DB_NAME}..maclient_tel where cci_rif = c.cci_rif)) as 'Telefono_Tomador',
-    trim((select TOP 1 xcorreo from ${process.env.SYS_DB_NAME}..maclient_correo where cci_rif = c.cci_rif)) as 'Correo_Tomador',
+    trim((select TOP 1 xtelefono from ${sysDb}..maclient_tel where cci_rif = c.cci_rif)) as 'Telefono_Tomador',
+    trim((select TOP 1 xcorreo from ${sysDb}..maclient_correo where cci_rif = c.cci_rif)) as 'Correo_Tomador',
     trim(z.xdescripcion_l) as 'Ramo',
     d.xcanalalt as 'Canal',
     e.xplan as 'Plan',
@@ -644,16 +682,16 @@ const exportGestorProductsData = async (cgestor, filters) => {
     CONVERT(varchar, CAST(x.mpagadoext AS money), 1) as 'Monto Pagado ($)',
     convert(varchar(100),FORMAT(convert(date,x.fcobro), 'dd/MM/yyyy')) as 'Fecha de Cobro',
     x.ptasamon_pago as 'Tasa de Cobro'
-    FROM adpoliza a 
-    inner join ${process.env.SYS_DB_NAME}..maclient b on a.casegurado = b.cci_rif
-    inner join ${process.env.SYS_DB_NAME}..maclient c on a.ctenedor = c.cci_rif
-    inner join ${process.env.SYS_DB_NAME}..adrecibos x on a.cnpoliza = x.cnpoliza and x.fanopol = a.fanopol and x.fmespol = a.fmespol
-    left join ${process.env.SYS_DB_NAME}..macanalalt d on a.ccanalalt = d.ccanalalt
-    inner join ${process.env.SYS_DB_NAME}..maramos z on a.cramo = z.cramo
-    left join ${process.env.SYS_DB_NAME}..maplanes e on a.cplan = e.cplan and a.cramo = e.cramo
-    left join ${process.env.SYS_DB_NAME}..magestor g on a.cgestor = g.cgestor
+    FROM ${sysDb}..adpoliza a 
+    inner join ${sysDb}..maclient b on a.casegurado = b.cci_rif
+    inner join ${sysDb}..maclient c on a.ctenedor = c.cci_rif
+    inner join ${sysDb}..adrecibos x on a.cnpoliza = x.cnpoliza and x.fanopol = a.fanopol and x.fmespol = a.fmespol
+    left join ${sysDb}..macanalalt d on a.ccanalalt = d.ccanalalt
+    inner join ${sysDb}..maramos z on a.cramo = z.cramo
+    left join ${sysDb}..maplanes e on a.cplan = e.cplan and a.cramo = e.cramo
+    left join ${sysDb}..magestor g on a.cgestor = g.cgestor
     WHERE
-    ${!cgestor ? filters.centidad == 'C' ? `a.ccanalalt = ${filters.citem}` : `a.cproductor = ${filters.citem}` : `g.cgestor like '${cgestor}%'`}
+    ${!cgestor ? filters.centidad == 'C' ? `a.ccanalalt = ${filters.citem}` : `a.cproductor = ${filters.citem}` : `g.cgestor like '${cgestor}%'`}${receiptFilterClause}
     UNION
     SELECT
     'ZZZTotal' 'N° de Póliza',
@@ -682,12 +720,11 @@ const exportGestorProductsData = async (cgestor, filters) => {
     CONVERT(varchar, CAST(sum(x.mpagadoext) AS money), 1) 'Monto Pagado ($)',
     null 'Fecha de Cobro',
     null 'Tasa de Cobro'
-    FROM adpoliza a 
-    inner join ${process.env.SYS_DB_NAME}..adrecibos x on a.cnpoliza = x.cnpoliza and x.fanopol = a.fanopol and x.fmespol = a.fmespol
-    left join producto_gestor f on f.cproducto = trim(a.cnpoliza)
-    left join magestor g on f.cgestor = g.cgestor
+    FROM ${sysDb}..adpoliza a 
+    inner join ${sysDb}..adrecibos x on a.cnpoliza = x.cnpoliza and x.fanopol = a.fanopol and x.fmespol = a.fmespol
+    left join ${sysDb}..magestor g on a.cgestor = g.cgestor
     WHERE 
-    ${!cgestor ? filters.centidad == 'C' ? `a.ccanalalt = ${filters.citem}` : `a.cproductor = ${filters.citem}` : `g.cgestor like '${cgestor}%'`}`;
+    ${!cgestor ? filters.centidad == 'C' ? `a.ccanalalt = ${filters.citem}` : `a.cproductor = ${filters.citem}` : `g.cgestor like '${cgestor}%'`}${receiptFilterClause}`;
 
 
 
@@ -830,11 +867,12 @@ const getDataUser = async (citem, centidad) => {
     await sql.connect(sqlConfig)
     let date = new Date
     date = date.toLocaleDateString('en-US')
+    const sysDb = getSysDbName()
     let query = ''
     if (centidad == 'C') {
-      query = `select TRIM(xcanalalt) xuser, * from ${process.env.SYS_DB_NAME}..macanalalt where ccanalalt = ${citem}`
+      query = `select TRIM(xcanalalt) xuser, * from ${sysDb}..macanalalt where ccanalalt = ${citem}`
     } else {
-      query = `select TRIM(xproductor) xuser,  * from ${process.env.SYS_DB_NAME}..maproduc where cproductor = ${citem}`
+      query = `select TRIM(xproductor) xuser,  * from ${sysDb}..maproduc where cproductor = ${citem}`
     }
     const result = await sql.query(query)
 
