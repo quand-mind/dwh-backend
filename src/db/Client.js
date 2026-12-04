@@ -337,7 +337,7 @@ const buildReceiptStatusFilter = (sysDb, tableAlias, iestadoRecibo) => {
   } else if (iestadoRecibo === 'P') {
     return `(EXISTS (SELECT 1 FROM ${recTable} rec WHERE ${recJoin} AND rec.iestadorec = 'P') AND NOT EXISTS (SELECT 1 FROM ${recTable} rec WHERE ${recJoin} AND rec.iestadorec = 'A'))`
   } else if (iestadoRecibo === 'A') {
-    return `EXISTS (SELECT 1 FROM ${recTable} rec WHERE ${recJoin} AND rec.iestadorec = 'A')`
+    return `${tableAlias}.iestado = 'N'`
   }
   return ''
 }
