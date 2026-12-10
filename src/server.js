@@ -20,6 +20,7 @@ import maestrosRoutes from './routes/maestrosRoutes.js';
 import campaignRoutes from './routes/campaignRoutes.js';
 import reportRoutes from './routes/reportRoutes.js';
 import graphicsRoutes from './routes/graphicsRoutes.js';
+import administradosRoutes from './routes/administradosRoutes.js';
 import excelService from './services/excelService.js';
 import Surveillance from './db/Surveillance.js'
 import reportsController from './controllers/reportsController.js';
@@ -74,6 +75,7 @@ app.use("/maestros", maestrosRoutes);
 app.use("/campaign", campaignRoutes);
 app.use("/graphics", graphicsRoutes);
 app.use("/reports", reportRoutes);
+app.use("/administrados", administradosRoutes);
 const months = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre']
 
 // Servidor de Reportes

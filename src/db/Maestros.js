@@ -145,6 +145,63 @@ const getProductos = async () => {
   }
 }
 
+const getProductores = async () => {
+  try {
+    await sql.connect(sqlConfig)
+    const result = await sql.query(`
+      SELECT
+        cproductor AS value,
+        CASE
+          WHEN NULLIF(LTRIM(RTRIM(xproductor)), '') IS NOT NULL
+          THEN CONCAT(CAST(cproductor AS VARCHAR(20)), ' - ', LTRIM(RTRIM(xproductor)))
+          ELSE CAST(cproductor AS VARCHAR(20))
+        END AS text
+      FROM ${getSysDbName()}..maproduc
+      ORDER BY text ASC
+    `)
+    return result.recordsets[0]
+  } catch (err) {
+    console.log('Error al obtener los productores', err)
+    return err
+  }
+}
+
+const getClientesRelByTipo = async (cclaveTipo) => {
+  try {
+    const pool = await sql.connect(sqlConfig)
+    const sysDb = getSysDbName()
+    const result = await pool.request()
+      .input('cclaveTipo', sql.VarChar(20), cclaveTipo)
+      .query(`
+        SELECT DISTINCT
+          r.cci_rif AS value,
+          CASE
+            WHEN NULLIF(LTRIM(RTRIM(c.xcliente)), '') IS NOT NULL
+            THEN LTRIM(RTRIM(c.xcliente))
+            ELSE CAST(r.cci_rif AS VARCHAR(30))
+          END AS text,
+          LTRIM(RTRIM(c.cid)) AS cid
+        FROM ${sysDb}..MACLIENT_REL r
+        LEFT JOIN ${sysDb}..maclient c
+          ON c.cci_rif = r.cci_rif
+        WHERE LTRIM(RTRIM(r.cclave_tipo)) = @cclaveTipo
+        ORDER BY text ASC
+      `)
+    return result.recordset
+  } catch (err) {
+    console.log(`Error al obtener ${cclaveTipo}`, err)
+    return err
+  }
+}
+
+const getGerentesComerciales = async () => {
+  return getClientesRelByTipo('GERCOMERCIAL')
+}
+
+const getEjecutivosCuenta = async () => {
+  return getClientesRelByTipo('EJECTCUENTA')
+}
+
 export default {
   getAllRamos,
   getGestores,
@@ -153,5 +210,8 @@ export default {
   getOrigenesApi,
   getCanalesVenta,
   getSubCanalesVenta,
-  getProductos
+  getProductos,
+  getProductores,
+  getGerentesComerciales,
+  getEjecutivosCuenta
 }
