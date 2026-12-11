@@ -151,7 +151,8 @@ BEGIN
         END AS [Agencia],
         COALESCE(S.xgestor, 'N/A') AS [Gestor],
         COALESCE(CAST(S.cci_rif AS VARCHAR(20)), 'N/A') AS [Cedula Gestor],
-        COALESCE(sup.xgestor, 'N/A') AS [Supervisor]
+        COALESCE(sup.xgestor, 'N/A') AS [Supervisor],
+        COALESCE(CAST(sup.cci_rif AS VARCHAR(20)), 'N/A') AS [Cedula Supervisor]
     FROM Polizas AS A
     LEFT JOIN RecibosAgg AS rec
         ON rec.cpoliza = A.cpoliza

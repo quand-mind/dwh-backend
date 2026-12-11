@@ -291,6 +291,7 @@ BEGIN
         COALESCE(gest.xgestor, 'N/A') AS [Gestor],
         COALESCE(CAST(gest.cci_rif AS VARCHAR(20)), 'N/A') AS [Cedula_Gestor],
         COALESCE(sup.xgestor, 'N/A') AS [Supervisor],
+        COALESCE(CAST(sup.cci_rif AS VARCHAR(20)), 'N/A') AS [Cedula_Supervisor],
         b.cdoccob AS [Nro_Relacion_de_Ingreso],
         pago.referencia AS [Referencia],
         pago.banco_destino AS [Banco_Destino],
