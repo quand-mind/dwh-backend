@@ -150,7 +150,8 @@ BEGIN
             ELSE 'N/A'
         END AS [Agencia],
         COALESCE(S.xgestor, 'N/A') AS [Gestor],
-        COALESCE(CAST(S.cci_rif AS VARCHAR(20)), 'N/A') AS [Cedula Gestor]
+        COALESCE(CAST(S.cci_rif AS VARCHAR(20)), 'N/A') AS [Cedula Gestor],
+        COALESCE(sup.xgestor, 'N/A') AS [Supervisor]
     FROM Polizas AS A
     LEFT JOIN RecibosAgg AS rec
         ON rec.cpoliza = A.cpoliza
@@ -162,14 +163,20 @@ BEGIN
         ON MC.cci_rif = A.casegurado
     LEFT JOIN Sis2000..magestor AS S WITH (NOLOCK)
         ON S.cgestor = A.cgestor
+    LEFT JOIN Sis2000..magestor AS sup WITH (NOLOCK)
+        ON sup.cgestor = CASE
+            WHEN CHARINDEX('-', TRIM(A.cgestor)) > 0
+            THEN LEFT(TRIM(A.cgestor), LEN(TRIM(A.cgestor)) - CHARINDEX('-', REVERSE(TRIM(A.cgestor))))
+            ELSE TRIM(A.cgestor)
+        END
     LEFT JOIN Sis2000..maramos AS ram WITH (NOLOCK)
         ON ram.cramo = A.cramo
     LEFT JOIN Sis2000..macanalalt AS can WITH (NOLOCK)
         ON can.ccanalalt = TRY_CAST(A.ccanalalt AS INT)
     LEFT JOIN Sis2000..maproduc AS prod WITH (NOLOCK)
         ON prod.cproductor = A.cproductor
-    LEFT JOIN Sis2000..magestor AS ag WITH (NOLOCK)
-        ON ag.cgestor = TRY_CAST(
+    LEFT JOIN Sis2000..maagencias_web AS ag WITH (NOLOCK)
+        ON ag.cagencia = TRY_CAST(
             CASE
                 WHEN CHARINDEX('-', A.cgestor) > 0
                  AND CHARINDEX('-', A.cgestor, CHARINDEX('-', A.cgestor) + 1) > 0

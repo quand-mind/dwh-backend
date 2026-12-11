@@ -290,6 +290,7 @@ BEGIN
 
         COALESCE(gest.xgestor, 'N/A') AS [Gestor],
         COALESCE(CAST(gest.cci_rif AS VARCHAR(20)), 'N/A') AS [Cedula_Gestor],
+        COALESCE(sup.xgestor, 'N/A') AS [Supervisor],
         b.cdoccob AS [Nro_Relacion_de_Ingreso],
         pago.referencia AS [Referencia],
         pago.banco_destino AS [Banco_Destino],
@@ -399,6 +400,12 @@ BEGIN
         ON pago.ctransaccion = b.cdoccob
     LEFT JOIN Sis2000..magestor AS gest WITH (NOLOCK)
         ON gest.cgestor = b.cgestor
+    LEFT JOIN Sis2000..magestor AS sup WITH (NOLOCK)
+        ON sup.cgestor = CASE
+            WHEN CHARINDEX('-', TRIM(b.cgestor)) > 0
+            THEN LEFT(TRIM(b.cgestor), LEN(TRIM(b.cgestor)) - CHARINDEX('-', REVERSE(TRIM(b.cgestor))))
+            ELSE TRIM(b.cgestor)
+        END
     OUTER APPLY
     (
         SELECT
