@@ -177,7 +177,78 @@ const getProductos = async (req, res) => {
     res.send(data)
   }
   catch (error) {
-    return res.status(error.code).send({
+    return res.status(error.code || 500).send({
+      status: false,
+      message: error.message
+    });
+  }
+}
+
+const getProductores = async (req, res) => {
+  try {
+    const productores = await Maestros.getProductores();
+    if (productores instanceof Error) {
+      return res.status(500).send({
+        status: false,
+        message: productores.message
+      });
+    }
+    const data = productores.map(item => ({
+      text: item.text,
+      value: item.value
+    }));
+    data.unshift({ text: 'Sin Filtros', value: '' });
+    res.send(data);
+  } catch (error) {
+    return res.status(error.code || 500).send({
+      status: false,
+      message: error.message
+    });
+  }
+}
+
+const getGerentesComerciales = async (req, res) => {
+  try {
+    const gerentes = await Maestros.getGerentesComerciales();
+    if (gerentes instanceof Error) {
+      return res.status(500).send({
+        status: false,
+        message: gerentes.message
+      });
+    }
+    const data = gerentes.map(item => ({
+      text: item.text,
+      value: item.value,
+      cid: item.cid
+    }));
+    data.unshift({ text: 'Sin Filtros', value: '' });
+    res.send(data);
+  } catch (error) {
+    return res.status(error.code || 500).send({
+      status: false,
+      message: error.message
+    });
+  }
+}
+
+const getEjecutivosCuenta = async (req, res) => {
+  try {
+    const ejecutivos = await Maestros.getEjecutivosCuenta();
+    if (ejecutivos instanceof Error) {
+      return res.status(500).send({
+        status: false,
+        message: ejecutivos.message
+      });
+    }
+    const data = ejecutivos.map(item => ({
+      text: item.text,
+      value: item.value,
+      cid: item.cid
+    }));
+    data.unshift({ text: 'Sin Filtros', value: '' });
+    res.send(data);
+  } catch (error) {
+    return res.status(error.code || 500).send({
       status: false,
       message: error.message
     });
@@ -193,5 +264,8 @@ export default {
   getOrigenesApi,
   getCanalesVenta,
   getSubCanalesVenta,
-  getProductos
+  getProductos,
+  getProductores,
+  getGerentesComerciales,
+  getEjecutivosCuenta
 }
