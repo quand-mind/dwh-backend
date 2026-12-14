@@ -52,39 +52,50 @@ const queryRows = (firstItem, varItem) => {
 }
 const getAllClients = async (firstItem) => {
   try {
-    const queryRowsA = firstItem ? queryRows(firstItem, 'orden') : ''
-    await sql.connect(sqlConfig)
-    let query = `SELECT cid, xnombre, corigen, xorigen, fnacimiento, orden, xtelefono1, xcompania, xcedula FROM lista_clientes`
-    query = query + queryRowsA
-    const result = await sql.query(`${query}`)
+    const hasPagination = firstItem !== undefined && firstItem !== null
+    const offset = hasPagination ? Math.max(0, parseInt(firstItem, 10) || 0) : null
+    const pool = await sql.connect(sqlConfig)
+    const request = pool.request()
 
+    let query = `SELECT cid, xnombre, corigen, xorigen, fnacimiento, orden, xtelefono1, xcompania, xcedula FROM lista_clientes`
+    if (hasPagination) {
+      request.input('startOrden', sql.Int, offset)
+      request.input('endOrden', sql.Int, offset + 10)
+      query = `${query} WHERE orden > @startOrden AND orden <= @endOrden ORDER BY orden`
+    }
+
+    const result = await request.query(`SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED; ${query}`)
     const records = result.recordset
-    if (firstItem) {
+
+    if (hasPagination) {
       return { records, query }
     } else {
       return records
     }
   } catch (err) {
     console.log('Error al Obtener los clientes', err)
-    return err
+    return { error: err?.message || 'Error al obtener los clientes', code: 500 }
   }
 }
 const getClientData = async (orden) => {
-
   try {
-    clientsData = []
-    await sql.connect(sqlConfig)
-    const result = await sql.query(`SELECT * FROM lista_clientes WHERE orden = ${orden}`)
+    const ordenNum = parseInt(orden, 10)
+    if (Number.isNaN(ordenNum)) {
+      return { error: 'Orden de cliente inválido', code: 400 }
+    }
+    const pool = await sql.connect(sqlConfig)
+    const result = await pool.request()
+      .input('orden', sql.BigInt, ordenNum)
+      .query(`SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED; SELECT * FROM lista_clientes WHERE orden = @orden`)
 
-    const records = result.recordsets[0]
-    records.forEach(item => {
-      formatData(item)
-    })
+    if (!result.recordset || result.recordset.length === 0) {
+      return { error: 'Cliente no encontrado', code: 404 }
+    }
 
-    return clientsData[0]
+    return result.recordset[0]
   } catch (err) {
     console.log('Error al Obtener los clientes', err)
-    return err
+    return { error: err?.message || 'Error al obtener el cliente', code: 500 }
   }
 }
 
@@ -561,16 +572,14 @@ const setQueryAdd = (string, body, initialQuery, table) => {
   return finalQuery
 }
 const getClients = async (page) => {
-
   try {
-    // make sure that any items are correctly URL encoded in the connection string
-    await sql.connect(sqlConfig)
-    const offsetRows = (page * 10) - 10
-    const result = await getAllClients(offsetRows || null)
+    const pageNum = Math.max(1, parseInt(page, 10) || 1)
+    const offsetRows = (pageNum - 1) * 10
+    const result = await getAllClients(offsetRows)
     return result
   } catch (err) {
     console.log('Error al Obtener los clientes', err)
-    return err
+    return { error: err?.message || 'Error al obtener los clientes', code: 500 }
   }
 }
 
