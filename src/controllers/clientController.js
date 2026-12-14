@@ -137,23 +137,31 @@ const getClientData = async (req, res) => {
   try {
     const client = await Client.getClientData(req.params.orden);
 
-    if (client.error) {
-      return res.status(client.code).send({
+    if (!client || client.error) {
+      return res.status(client?.code || 500).send({
         status: false,
-        message: client.error
+        message: client?.error || 'Error al obtener el cliente'
       });
     }
 
     const observations = await getObservations(client.orden)
-    observations.forEach(observation => {
-      observation.fobservacion = new Date(observation.fobservacion).toLocaleDateString('en-GB')
-    });
-    client.observations = observations
+    if (Array.isArray(observations)) {
+      observations.forEach(observation => {
+        observation.fobservacion = new Date(observation.fobservacion).toLocaleDateString('en-GB')
+      });
+      client.observations = observations
+    } else {
+      client.observations = []
+    }
 
     res.send({ data: client })
 
   } catch (error) {
-
+    console.error('Error en getClientData:', error);
+    return res.status(500).send({
+      status: false,
+      message: error?.message || 'Error al obtener el cliente'
+    });
   }
 }
 const getDashboardClientData = async (req, res) => {
@@ -190,13 +198,13 @@ const getProductsByUser = async (req, res) => {
 const getClients = async (req, res) => {
   try {
     const data = await Client.getClients(req.params.page);
-    const clients = data.records
-    if (clients.error) {
-      return res.status(clients.code).send({
+    if (!data || data.error) {
+      return res.status(data?.code || 500).send({
         status: false,
-        message: clients.error
+        message: data?.error || 'Error al obtener los clientes'
       });
     }
+    const clients = data.records || []
     for (const item of clients) {
       const keys = Object.keys(item)
       for (const key of keys) {
@@ -216,7 +224,11 @@ const getClients = async (req, res) => {
     res.send({ clients, query: data.query })
 
   } catch (error) {
-
+    console.error('Error en getClients:', error);
+    return res.status(500).send({
+      status: false,
+      message: error?.message || 'Error al obtener los clientes'
+    });
   }
 }
 const getAllClientsToExport = async (req, res) => {
