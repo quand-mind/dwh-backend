@@ -56,18 +56,21 @@ const searchWithTable = async (req, res) => {
   try {
     const clients = await Client.searchWithTable(req.params.table);
 
-    if (clients.error) {
-      return res.status(clients.code).send({
+    if (!clients || clients.error || clients instanceof Error || !Array.isArray(clients)) {
+      return res.status(clients?.code || 500).send({
         status: false,
-        message: clients.error
+        message: clients?.error || clients?.message || 'Error al consultar los datos de la tabla'
       });
     }
-
 
     res.send(clients)
 
   } catch (error) {
-
+    console.error('Error en searchWithTable:', error);
+    return res.status(500).send({
+      status: false,
+      message: error?.message || 'Error al consultar los datos de la tabla'
+    });
   }
 }
 const getSystemData = async (req, res) => {

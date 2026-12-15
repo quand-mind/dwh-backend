@@ -294,16 +294,45 @@ const getReports = async (table) => {
 }
 const searchWithTable = async (table) => {
   try {
+    if (!table || !/^[A-Za-z0-9_]+$/.test(table)) {
+      return { error: 'Nombre de tabla inválido', code: 400 }
+    }
     await sql.connect(sqlConfig)
-    const result = await sql.query(`SELECT * FROM ${table}`)
-    const records = result.recordset
+    let query = `SELECT * FROM ${table}`
+    if (table === 'Clientes_Sis2000') {
+      query = `
+        SELECT
+          id,
+          cci_rif,
+          LTRIM(RTRIM(cid)) AS cid,
+          LTRIM(RTRIM(xnombre)) AS xnombre,
+          LTRIM(RTRIM(xapellido)) AS xapellido,
+          LTRIM(RTRIM(xcliente)) AS xcliente,
+          fnacimiento,
+          LTRIM(RTRIM(isexo)) AS isexo,
+          LTRIM(RTRIM(iestado_civil)) AS iestado_civil,
+          LTRIM(RTRIM(xcorreo)) AS xcorreo,
+          LTRIM(RTRIM(xtelefono)) AS xtelefono,
+          cpais,
+          cestado,
+          cciudad,
+          LTRIM(RTRIM(xdireccion)) AS xdireccion,
+          czona_postal,
+          fcreacion
+        FROM Clientes_Sis2000
+      `
+    }
+    const result = await sql.query(query)
+    const records = result.recordset || []
 
     return records
   } catch (err) {
     console.log('Error al Obtener los clientes', err)
-    return err
+    return {
+      error: err?.originalError?.info?.message || err?.message || `Error al consultar la tabla ${table}`,
+      code: 500
+    }
   }
-
 }
 const getSystemData = async (table) => {
   try {
